@@ -172,7 +172,7 @@ const { permissionPrimer } = site.lightSource;
     window.addEventListener(
       "pointermove",
       (event) => {
-        // A finger dragging the page should not fight the tilt mapping.
+        // Touch has its own mapping below; a finger must not also drive this one.
         if (tilting || event.pointerType === "touch") return;
         aimAt(event.clientX, event.clientY);
       },
@@ -184,6 +184,47 @@ const { permissionPrimer } = site.lightSource;
     document.addEventListener("pointerleave", () => {
       if (!tilting) rest();
     });
+
+    /* ---- touch ----
+
+       Tilt is opt-in and needs a sensor, and Brave on Android has none to give:
+       it disables motion sensors outright as a fingerprinting vector, with no
+       per-site way back. Without this, a phone on Brave — or anything else
+       that withholds the sensor — gets a light that never moves. A finger is
+       the one input every touch browser delivers, so it carries the light the
+       way the cursor does on desktop.
+
+       Touch events rather than pointer events: a touch pointer is cancelled the
+       moment the page starts scrolling, which is exactly when the finger is
+       moving. Passive, so scrolling never waits on this.
+
+       Only the horizontal term follows the finger freely. The vertical one is
+       held in the upper half: a thumb lives in the bottom of the screen, and
+       the cursor's full-circle mapping would light the page from below — every
+       raised surface reading as a recess — for most of every scroll. The light
+       comes from the side the finger is on, held above the page like a lamp. */
+    function aimAtTouch(touch: Touch) {
+      const clamp = (n: number) => Math.max(-1, Math.min(1, n));
+      aim(
+        clamp((window.innerWidth / 2 - touch.clientX) / (window.innerWidth / 2)),
+        1 - 0.75 * clamp(touch.clientY / window.innerHeight),
+      );
+    }
+
+    const onTouch = (event: TouchEvent) => {
+      // A sensor, once someone has asked for it, is the better input.
+      if (tilting || event.touches.length === 0) return;
+      aimAtTouch(event.touches[0]);
+    };
+    window.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("touchmove", onTouch, { passive: true });
+
+    // Same as the cursor leaving: the light goes home when the finger lifts.
+    const onTouchEnd = (event: TouchEvent) => {
+      if (!tilting && event.touches.length === 0) rest();
+    };
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
 
     /* ---- device tilt ---- */
 
