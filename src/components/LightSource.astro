@@ -107,9 +107,9 @@ const { permissionPrimer } = site.lightSource;
            sweep, and the angle is handed back the moment it completes. */
         const t = Math.min(1, (now - cueStart) / CUE_DURATION);
         const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2;
-        currentAngle = REST_ANGLE + eased * 2 * Math.PI;
+        currentAngle = cueFrom + eased * cueTravel;
         if (t === 1) {
-          // A full turn lands back on rest. Say so, rather than leaving the
+          // The turn lands on rest. Say so, rather than leaving the
           // angle 2π out and every later delta to unwind it.
           currentAngle = REST_ANGLE;
           endCue(true);
@@ -187,12 +187,12 @@ const { permissionPrimer } = site.lightSource;
 
     /* ---- touch ----
 
-       Tilt is opt-in and needs a sensor, and Brave on Android has none to give:
-       it disables motion sensors outright as a fingerprinting vector, with no
-       per-site way back. Without this, a phone on Brave — or anything else
-       that withholds the sensor — gets a light that never moves. A finger is
-       the one input every touch browser delivers, so it carries the light the
-       way the cursor does on desktop.
+       Tilt is opt-in and needs a sensor, and Brave on Android withholds it by
+       default: motion sensors are a fingerprinting vector there, off until the
+       visitor finds them in the browser's site settings. Without this, a phone
+       on Brave — or anything else that withholds the sensor — gets a light that
+       never moves. A finger is the one input every touch browser delivers, so it
+       carries the light the way the cursor does on desktop.
 
        Touch events rather than pointer events: a touch pointer is cancelled the
        moment the page starts scrolling, which is exactly when the finger is
@@ -283,6 +283,8 @@ const { permissionPrimer } = site.lightSource;
     let sensorSeen = false;
     let watchdog = 0;
     let cueStart: number | null = null;
+    let cueFrom = REST_ANGLE;
+    let cueTravel = 2 * Math.PI;
     // One request in flight at a time. A re-tap while iOS is still deciding
     // would otherwise fire a second request with the primer already spent.
     let permissionPending = false;
@@ -299,6 +301,12 @@ const { permissionPrimer } = site.lightSource;
     function playCue() {
       // Shares its time origin with the timestamp rAF passes to frame().
       cueStart = performance.now();
+      // The tap that starts the cue has usually just pulled the light toward
+      // the finger. Turning from wherever it is, rather than from rest, is what
+      // keeps the first frame from snapping.
+      const toRest = REST_ANGLE - currentAngle;
+      cueFrom = currentAngle;
+      cueTravel = 2 * Math.PI + Math.atan2(Math.sin(toRest), Math.cos(toRest));
       wake();
     }
 
